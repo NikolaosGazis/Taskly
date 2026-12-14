@@ -1,0 +1,12 @@
+# Μυστικά
+.env
+
+# Βάση δεδομένων του bot
+todo.db
+*.db
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
