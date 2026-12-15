@@ -1,3 +1,4 @@
+### Imports ###
 import logging
 import os
 import re
@@ -7,17 +8,19 @@ from datetime import datetime, timedelta
 from typing import Optional
 from zoneinfo import ZoneInfo
 
+### Discord Import ###
 import discord
 from discord import app_commands, ui
 from discord.ext import tasks
 from dotenv import load_dotenv
 
+### Defines ####
 load_dotenv()
 TOKEN = os.getenv("DISCORD_TOKEN")
 TZ = ZoneInfo(os.getenv("TIMEZONE", "Europe/Athens"))
-GUILD_ID = os.getenv("GUILD_ID")  # optional: sync commands instantly to one server
+GUILD_ID = os.getenv("GUILD_ID")    # optional: sync commands instantly to one server
 DB_PATH = os.getenv("DB_PATH", "todo.db")
-DEFAULT_HOUR = 9  # morning summary hour unless set otherwise
+DEFAULT_HOUR = 9                    # morning summary hour unless set otherwise
 # Evening reminder for anything still open (0-23). Set EVENING_HOUR=off in .env to disable it.
 _evening = os.getenv("EVENING_HOUR", "21").strip().lower()
 EVENING_HOUR = int(_evening) if _evening.isdigit() and 0 <= int(_evening) <= 23 else None
@@ -30,7 +33,6 @@ BLUE, GREEN, ORANGE, RED = 0x5865F2, 0x2ECC71, 0xE67E22, 0xE74C3C
 WEEK = 7 * 86400
 
 # ================================================================ Database
-
 db = sqlite3.connect(DB_PATH)
 db.row_factory = sqlite3.Row
 db.executescript(
@@ -202,7 +204,6 @@ def guild_row(guild_id: int) -> Optional[sqlite3.Row]:
 
 
 # ================================================================ Deadlines
-
 DAY_WORDS = {"today": 0, "tomorrow": 1, "tmr": 1, "σήμερα": 0, "σημερα": 0, "αύριο": 1, "αυριο": 1}
 
 
@@ -316,7 +317,6 @@ def deadline_suggestions(current: str, allow_clear: bool = False) -> list:
 
 
 # ================================================================ Display
-
 BUCKETS = [
     ("overdue", "⚠️", "Overdue"),
     ("today", "🔥", "Today"),
@@ -458,8 +458,6 @@ def board_key(interaction: discord.Interaction, scope: str) -> int:
 
 
 # ================================================================ Sending messages
-
-
 async def send_dm(user_id: int, **kwargs) -> None:
     try:
         user = client.get_user(user_id) or await client.fetch_user(user_id)
@@ -515,8 +513,6 @@ async def notify_assignment(t: sqlite3.Row, actor: discord.abc.User) -> None:
 
 
 # ================================================================ Buttons on alerts
-
-
 def closed_view(label: str, emoji: str) -> ui.View:
     v = ui.View(timeout=None)
     v.add_item(ui.Button(label=clip(label, 80), emoji=emoji, style=discord.ButtonStyle.secondary, disabled=True))
@@ -596,7 +592,6 @@ class OpenBoardView(ui.View):
 
 
 # ================================================================ Interactive board
-#
 # Personal board: a private (ephemeral) message; changes happen on the same message.
 # Team board: a public message in the channel. Pickers open privately, so people don't
 # see each other's clicks, and the board updates automatically for everyone.
