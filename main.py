@@ -1,3 +1,18 @@
+# Taskly - a Discord to-do bot. The file reads top to bottom, in these sections:
+#
+#   Database                  schema, migrations, task queries, access control
+#   Deadlines                 parsing, formatting, day/time dropdown values
+#   Display helpers           buckets, clipping, single task lines
+#   Boards and embeds         grouped_embed and the personal/team boards
+#   Sending messages          DMs, channel posts, team board refresh
+#   Buttons on alerts         Done / +1 day / Open my board (survive restarts)
+#   Interactive board         BoardView and the board update flow
+#   Pickers and confirmations choosing tasks, confirming a delete
+#   Task form                 the add/edit modal
+#   Bot                       client, intents, command sync, persistent views
+#   Commands                  the slash commands and their autocompletes
+#   Notifications             deadline alerts and daily digests
+
 ### Imports ###
 import logging
 import os
@@ -316,7 +331,7 @@ def deadline_suggestions(current: str, allow_clear: bool = False) -> list:
     return out[:25]
 
 
-# ================================================================ Display
+# ================================================================ Display helpers
 BUCKETS = [
     ("overdue", "⚠️", "Overdue"),
     ("today", "🔥", "Today"),
@@ -385,6 +400,7 @@ def progress_bar(done: int, total: int, width: int = 12) -> str:
     return f"`{'█' * filled}{'░' * (width - filled)}` {round(100 * done / total)}%"
 
 
+# ================================================================ Boards and embeds
 def grouped_embed(
     title: str,
     rows: list,
@@ -596,8 +612,6 @@ class OpenBoardView(ui.View):
 # Team board: a public message in the channel. Pickers open privately, so people don't
 # see each other's clicks, and the board updates automatically for everyone.
 
-BOARD_VIEWS: dict[str, "BoardView"] = {}
-
 
 async def finish(interaction: discord.Interaction, scope: str, note: str,
                  board_msg: Optional[discord.Message]) -> None:
@@ -654,6 +668,10 @@ class BoardView(ui.View):
         await interaction.response.edit_message(content=None, embed=board_for(interaction, self.scope), view=self)
 
 
+BOARD_VIEWS: dict[str, BoardView] = {}
+
+
+# ================================================================ Pickers and confirmations
 PICKER_TEXT = {
     "done": "Which tasks are done?",
     "edit": "Which task do you want to edit?",
@@ -753,6 +771,7 @@ class ConfirmDeleteView(ui.View):
         await back_to_board(interaction, self.scope)
 
 
+# ================================================================ Task form
 class TaskModal(ui.Modal):
     """Form for a new task or for editing one, with dropdowns for day and time."""
 
@@ -932,12 +951,35 @@ class TodoBot(discord.Client):
 
 client = TodoBot()
 
+# ================================================================ Commands
 LIST_CHOICES = [
     app_commands.Choice(name="Personal (only me)", value=PERSONAL),
     app_commands.Choice(name="Team (shared)", value=TEAM),
 ]
 NOT_FOUND = "I couldn't find a task with that ID in your lists."
 TEAM_ONLY_IN_SERVER = "The team list only works inside a server."
+
+# ---- /help. Discord caps a field value at 1024 chars, so keep every group short.
+HELP_INTRO = (
+    "Taskly keeps two to-do lists: a **personal** one only you can see, and a **team** one shared by "
+    "everyone in the server. Add a task, give it a deadline, and Taskly reminds you before it is due — "
+    "in the team channel for team tasks, by DM for personal ones."
+)
+HELP_GROUPS = [
+    ("📋 Tasks", [
+        ("/add", "Add a task. You can give it a deadline and an assignee; picking an assignee makes it a team task."),
+        ("/tasks", "List open tasks grouped by deadline. Can be limited to one list, or include what you finished recently."),
+        ("/panel", "Open the board with buttons — New, Complete, Edit, Delete and refresh, with no typing."),
+        ("/done", "Mark a task finished. Pick it from the suggestions or type its ID."),
+        ("/edit", "Change a task's text, deadline or assignee. Pass `-` as the deadline to remove it."),
+        ("/delete", "Delete a task for good, after a confirmation step."),
+    ]),
+    ("⚙️ Settings", [
+        ("/setup", "Pick the channel and morning hour for team notifications. Server managers only."),
+        ("/reminders", "Turn your DM notifications on or off and set the hour of your personal summary."),
+        ("/help", "This message."),
+    ]),
+]
 
 
 async def task_autocomplete(interaction: discord.Interaction, current: str):
@@ -1203,6 +1245,37 @@ async def reminders(
         f"🔔 Personal notifications: **{state}** · morning summary at {u['hour']:02d}:00 ({TZ.key}).",
         ephemeral=True,
     )
+
+
+@client.tree.command(name="help", description="How Taskly works, and what every command does")
+@app_commands.describe(public="Post it in the channel for everyone (default: only you see it)")
+async def help_cmd(interaction: discord.Interaction, public: Optional[bool] = False):
+    e = discord.Embed(title="🗒️ Taskly — help", description=HELP_INTRO, color=BLUE)
+    for group, entries in HELP_GROUPS:
+        e.add_field(
+            name=group,
+            value=clip_lines([f"**{cmd}** — {what}" for cmd, what in entries], 1024),
+            inline=False,
+        )
+    e.add_field(
+        name="⏰ Deadlines",
+        value="Day comes before month: `25/12/2026 18:00`, `25/12`, `25/12 9:30`. Day words work too — "
+              "`today 17:00`, `tomorrow`, `tmr`, `σήμερα`, `αύριο`. Without a time a deadline means 23:59, "
+              "and a date with no year rolls forward to the next one.",
+        inline=False,
+    )
+    evening = f" and an evening nudge at {EVENING_HOUR:02d}:00" if EVENING_HOUR is not None else ""
+    e.add_field(
+        name="🔔 Reminders",
+        value=f"Taskly alerts you 24 hours before a deadline, 1 hour before, and once it has passed — every "
+              f"alert carries a **Done** button, plus **+1 day** to push the deadline back. It also sends a "
+              f"morning summary{evening}. "
+              f"Team alerts go to the channel set with `/setup`; personal ones arrive by DM once you enable "
+              f"them with `/reminders`.",
+        inline=False,
+    )
+    e.set_footer(text=f"All times are in {TZ.key}.")
+    await interaction.response.send_message(embed=e, ephemeral=not public)
 
 
 # ================================================================ Notifications

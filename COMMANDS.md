@@ -6,3 +6,4 @@
  • /delete: Delete a task, after a confirmation step.
  • /setup: Choose the channel and morning hour for team notifications. Server managers only.
  • /reminders: Turn your DM notifications on or off and set the hour of your morning summary.
+ • /help: Explain how the bot works and list every command, with the deadline formats and what the reminders do. Only you see it unless you pass public:True.
