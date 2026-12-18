@@ -1,17 +1,17 @@
 # Taskly - a Discord to-do bot. The file reads top to bottom, in these sections:
 #
-#   Database                  schema, migrations, task queries, access control
-#   Deadlines                 parsing, formatting, day/time dropdown values
-#   Display helpers           buckets, clipping, single task lines
-#   Boards and embeds         grouped_embed and the personal/team boards
-#   Sending messages          DMs, channel posts, team board refresh
-#   Buttons on alerts         Done / +1 day / Open my board (survive restarts)
-#   Interactive board         BoardView and the board update flow
-#   Pickers and confirmations choosing tasks, confirming a delete
-#   Task form                 the add/edit modal
-#   Bot                       client, intents, command sync, persistent views
-#   Commands                  the slash commands and their autocompletes
-#   Notifications             deadline alerts and daily digests
+#   1. Database                  schema, migrations, task queries, access control
+#   2. Deadlines                 parsing, formatting, day/time dropdown values
+#   3. Display helpers           buckets, clipping, single task lines
+#   4. Boards and embeds         grouped_embed and the personal/team boards
+#   5. Sending messages          DMs, channel posts, team board refresh
+#   6. Buttons on alerts         Done / +1 day / Open my board (survive restarts)
+#   7. Interactive board         BoardView and the board update flow
+#   8. Pickers and confirmations choosing tasks, confirming a delete
+#   9. Task form                 the add/edit modal
+#   10. Bot                       client, intents, command sync, persistent views
+#   11. Commands                  the slash commands and their autocompletes
+#   12. Notifications             deadline alerts and daily digests
 
 ### Imports ###
 import logging
@@ -47,7 +47,7 @@ PERSONAL, TEAM = "personal", "team"
 BLUE, GREEN, ORANGE, RED = 0x5865F2, 0x2ECC71, 0xE67E22, 0xE74C3C
 WEEK = 7 * 86400
 
-# ================================================================ Database
+# === 1. Database === #
 db = sqlite3.connect(DB_PATH)
 db.row_factory = sqlite3.Row
 db.executescript(
@@ -218,7 +218,7 @@ def guild_row(guild_id: int) -> Optional[sqlite3.Row]:
     return db.execute("SELECT * FROM guilds WHERE guild_id=?", (guild_id,)).fetchone()
 
 
-# ================================================================ Deadlines
+# === 2. Deadlines === #
 DAY_WORDS = {"today": 0, "tomorrow": 1, "tmr": 1, "σήμερα": 0, "σημερα": 0, "αύριο": 1, "αυριο": 1}
 
 
@@ -284,7 +284,6 @@ def deadline_input(ts: int) -> str:
 
 
 # ---- Day/time picking from dropdowns (Discord has no calendar component for forms yet)
-
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 DAY_RANGE = 24  # days shown in the day dropdown (+ "No deadline" = 25, Discord's limit)
 END_OF_DAY = "23:59"
@@ -331,7 +330,7 @@ def deadline_suggestions(current: str, allow_clear: bool = False) -> list:
     return out[:25]
 
 
-# ================================================================ Display helpers
+# === 3. Display helpers === #
 BUCKETS = [
     ("overdue", "⚠️", "Overdue"),
     ("today", "🔥", "Today"),
@@ -400,7 +399,7 @@ def progress_bar(done: int, total: int, width: int = 12) -> str:
     return f"`{'█' * filled}{'░' * (width - filled)}` {round(100 * done / total)}%"
 
 
-# ================================================================ Boards and embeds
+# === 4. Boards and embeds === #
 def grouped_embed(
     title: str,
     rows: list,
@@ -473,7 +472,7 @@ def board_key(interaction: discord.Interaction, scope: str) -> int:
     return interaction.user.id if scope == PERSONAL else interaction.guild_id
 
 
-# ================================================================ Sending messages
+# === 5. Sending messages === #
 async def send_dm(user_id: int, **kwargs) -> None:
     try:
         user = client.get_user(user_id) or await client.fetch_user(user_id)
@@ -528,7 +527,7 @@ async def notify_assignment(t: sqlite3.Row, actor: discord.abc.User) -> None:
     await send_dm(a, embed=e, view=task_actions_view(t))
 
 
-# ================================================================ Buttons on alerts
+# === 6. Buttons on alerts === #
 def closed_view(label: str, emoji: str) -> ui.View:
     v = ui.View(timeout=None)
     v.add_item(ui.Button(label=clip(label, 80), emoji=emoji, style=discord.ButtonStyle.secondary, disabled=True))
@@ -607,11 +606,10 @@ class OpenBoardView(ui.View):
         )
 
 
-# ================================================================ Interactive board
+# === 7. Interactive board === #
 # Personal board: a private (ephemeral) message; changes happen on the same message.
 # Team board: a public message in the channel. Pickers open privately, so people don't
 # see each other's clicks, and the board updates automatically for everyone.
-
 
 async def finish(interaction: discord.Interaction, scope: str, note: str,
                  board_msg: Optional[discord.Message]) -> None:
@@ -671,7 +669,7 @@ class BoardView(ui.View):
 BOARD_VIEWS: dict[str, BoardView] = {}
 
 
-# ================================================================ Pickers and confirmations
+# === 8. Pickers and confirmations === #
 PICKER_TEXT = {
     "done": "Which tasks are done?",
     "edit": "Which task do you want to edit?",
@@ -771,7 +769,7 @@ class ConfirmDeleteView(ui.View):
         await back_to_board(interaction, self.scope)
 
 
-# ================================================================ Task form
+# === 9. Task form === #
 class TaskModal(ui.Modal):
     """Form for a new task or for editing one, with dropdowns for day and time."""
 
@@ -920,9 +918,7 @@ class TaskModal(ui.Modal):
             await refresh_team_board(interaction.guild_id, also=self.board_msg)
 
 
-# ================================================================ Bot
-
-
+# === 10. Bot === #
 class TodoBot(discord.Client):
     def __init__(self) -> None:
         super().__init__(intents=discord.Intents.default())
@@ -944,14 +940,14 @@ class TodoBot(discord.Client):
             await self.tree.sync()
         reminder_loop.start()
 
-    async def on_ready(self) -> None:
+    async def on_ready(self) -> None: # Activity status.
         log.info("Logged in as %s", self.user)
-        await self.change_presence(activity=discord.Game("Taskly - (Slogan)"))
+        await self.change_presence(activity=discord.Game("managing tasks"))
 
 
 client = TodoBot()
 
-# ================================================================ Commands
+# === 11. Commands === #
 LIST_CHOICES = [
     app_commands.Choice(name="Personal (only me)", value=PERSONAL),
     app_commands.Choice(name="Team (shared)", value=TEAM),
@@ -1278,8 +1274,7 @@ async def help_cmd(interaction: discord.Interaction, public: Optional[bool] = Fa
     await interaction.response.send_message(embed=e, ephemeral=not public)
 
 
-# ================================================================ Notifications
-
+# === 12. Notifications === #
 ALERTS = {
     "24h": ("⏰ Due in less than 24 hours", ORANGE),
     "1h": ("🔥 Due in less than 1 hour", ORANGE),
